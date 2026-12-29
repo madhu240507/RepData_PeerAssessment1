@@ -7,19 +7,101 @@ output:
 
 
 ## Loading and preprocessing the data
-
+```{r load-data, echo=TRUE}
+if (!file.exists("activity.csv")) {
+    unzip("activity.zip")
+}
+activity <- read.csv("activity.csv")
+activity$date <- as.Date(activity$date)
+str(activity)
+```
 
 
 ## What is mean total number of steps taken per day?
+Missing values are ignored in this part.
 
+```{r daily-total, echo=TRUE}
+daily <- aggregate(steps ~ date, data = activity, FUN = sum)
+head(daily)
+```
+
+```{r histogram, echo=TRUE}
+hist(daily$steps, breaks = 20,
+     main = "Total steps taken each day",
+     xlab = "Steps per day")
+```
+
+```{r mean-median, echo=TRUE}
+mean_steps <- mean(daily$steps)
+median_steps <- median(daily$steps)
+mean_steps
+median_steps
+```
+
+The mean total number of steps per day is `r format(mean_steps, nsmall = 2)`
+and the median is `r median_steps`.
 
 
 ## What is the average daily activity pattern?
+```{r interval-average, echo=TRUE}
+pattern <- aggregate(steps ~ interval, data = activity, FUN = mean)
+```
 
+```{r time-series, echo=TRUE}
+plot(pattern$interval, pattern$steps, type = "l",
+     main = "Average daily activity pattern",
+     xlab = "5-minute interval",
+     ylab = "Average number of steps")
+```
+
+```{r max-interval, echo=TRUE}
+max_interval <- pattern$interval[which.max(pattern$steps)]
+max_interval
+```
+
+The 5-minute interval with the highest average number of steps is `r max_interval`.
 
 
 ## Imputing missing values
+```{r count-na, echo=TRUE}
+sum(is.na(activity$steps))
+```
 
+Strategy: each missing value is replaced with the mean for that 5-minute interval across all days.
+
+```{r impute, echo=TRUE}
+filled <- activity
+missing <- is.na(filled$steps)
+filled$steps[missing] <- pattern$steps[match(filled$interval[missing], pattern$interval)]
+sum(is.na(filled$steps))
+```
+
+```{r histogram-filled, echo=TRUE}
+daily_filled <- aggregate(steps ~ date, data = filled, FUN = sum)
+hist(daily_filled$steps, breaks = 20,
+     main = "Total steps per day (missing values filled)",
+     xlab = "Steps per day")
+mean(daily_filled$steps)
+median(daily_filled$steps)
+```
+
+After imputing, the mean is unchanged and the median rises slightly to equal the mean. The total number of steps across all days increases, and more days fall in the centre of the histogram.
 
 
 ## Are there differences in activity patterns between weekdays and weekends?
+```{r day-type, echo=TRUE}
+day_name <- weekdays(filled$date)
+filled$daytype <- factor(ifelse(day_name %in% c("Saturday", "Sunday"),
+                                "weekend", "weekday"))
+table(filled$daytype)
+```
+
+```{r panel-plot, echo=TRUE, fig.height=6}
+library(lattice)
+by_type <- aggregate(steps ~ interval + daytype, data = filled, FUN = mean)
+xyplot(steps ~ interval | daytype, data = by_type, type = "l",
+       layout = c(1, 2),
+       xlab = "Interval", ylab = "Number of steps")
+```
+
+On weekdays there is a sharp peak in the morning. On weekends, activity is spread more evenly through the day.
